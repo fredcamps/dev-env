@@ -50,6 +50,7 @@ if OS.mac?
   cask "gimp"
   cask "vagrant"
   cask "virtualbox"
+  cask "docker-desktop"
 end
 
 if OS.linux?
