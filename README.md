@@ -47,9 +47,9 @@ Then it copies the dotfiles from the submodules into `$HOME`.
    won't start.
 4. Linux on Xorg: run Android apps with `waydroid-x11`.
 
-## Update your dotfiles
+## Sync your dotfiles
 
-Edit the files in `$HOME`, then push them back to the gists:
+Edited a file in `$HOME`? Push it to the gists:
 
 ```bash
 ./sync-gists.sh          # dry run: shows which files differ
@@ -57,8 +57,17 @@ Edit the files in `$HOME`, then push them back to the gists:
 git add dotfiles dotfolders && git commit -m "chore: update dotfiles"
 ```
 
+Changed a gist on another machine? Pull it into `$HOME`:
+
+```bash
+git submodule update --remote && ./sync-gists.sh   # preview: files listed would be overwritten
+./sync-gists.sh --pull                             # overwrites them; old copies kept as <file>.bak
+```
+
 - Only files already in a gist are synced. `dotfolders/.ssh` is never synced.
-- It copies home → gist: check the dry run so an old file doesn't overwrite a newer one.
+- Push copies home → gist and pull copies gist → home: check the dry run first, so an old
+  file doesn't overwrite a newer one.
+- Pull also creates files missing from `$HOME`, including Linux-only ones on macOS.
 
 ## Customize
 

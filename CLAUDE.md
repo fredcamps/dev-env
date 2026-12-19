@@ -8,7 +8,7 @@ This repo sets up a personal workstation on **macOS** or **Linux (Ubuntu/Debian)
 
 - `install.sh` installs packages and language runtimes, then copies dotfiles into `$HOME`.
 - `Brewfile` lists the Homebrew packages for both operating systems.
-- `sync-gists.sh` pushes edited dotfiles from `$HOME` back to the gists (the reverse of the install sync).
+- `sync-gists.sh` syncs dotfiles between `$HOME` and the gists: `--push` (home → gist) or `--pull` (gist → home), without running the whole install.
 - `tests/smoke.sh` runs both scripts end to end without side effects.
 - Dotfiles live in git submodules (private gists), not in this repo.
 
@@ -27,7 +27,7 @@ Package managers, by job:
 There is no build or CI. Run these after every change:
 
 ```bash
-tests/smoke.sh                                       # end-to-end smoke test (~44 checks)
+tests/smoke.sh                                       # end-to-end smoke test (~55 checks)
 bash -n install.sh sync-gists.sh                     # syntax
 shellcheck install.sh sync-gists.sh tests/smoke.sh   # lint
 brew bundle check --file=Brewfile --verbose          # what's missing; installs nothing
@@ -75,13 +75,16 @@ Steps, in order:
 - `.fonts/` — the only config stored directly in this repo.
 - Submodules are updated with `--remote`, so they follow each gist's latest commit, not the pinned one.
 
-## Syncing dotfiles back to the gists
+## Syncing dotfiles with the gists
 
 `./sync-gists.sh` (dry run) lists the gist files whose copy in `$HOME` differs. `./sync-gists.sh --push` copies them into the submodules, commits (`chore: sync dotfiles from home`) and pushes to each gist's default branch.
+
+`./sync-gists.sh --pull` moves each submodule to its gist's latest commit (`git submodule update --remote`), then copies every tracked file that differs or is missing into `$HOME`. An existing home file is first saved as `<file>.bak` (one level: the next pull replaces it).
 
 - Only files the gist already tracks; files missing from `$HOME` are reported, never deleted.
 - `dotfolders/.ssh` is always skipped.
 - Refuses to push when the gist has commits the local submodule lacks (`git submodule update --remote <path>` first).
+- Refuses to pull when a submodule has uncommitted edits (e.g. left by a refused push), so unpushed changes aren't lost.
 - It copies **home → gist**: a stale file in `$HOME` overwrites a newer gist version. Check the dry run first.
 - Afterwards, record the new submodule commits in this repo (`git add dotfiles dotfolders`).
 
