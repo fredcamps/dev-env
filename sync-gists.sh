@@ -1,20 +1,21 @@
 #!/bin/bash
 #
-# sync-gists.sh copies dotfiles from $HOME back into the gist submodules and,
-# with --push, commits and pushes each gist that changed.
+# sync-gists.sh syncs dotfiles between $HOME and the gist submodules: --push copies
+# home -> gist and pushes; --pull updates each gist to its latest commit and copies gist -> home.
 # Only files already tracked in a gist are considered. dotfolders/.ssh is never synced.
 #
 # usage: ./sync-gists.sh          # dry run: list files that differ, change nothing
 #        ./sync-gists.sh --push   # copy, commit and push each changed gist
+#        ./sync-gists.sh --pull   # update gists, overwrite home copies (old ones kept as <file>.bak)
 #
 DIR="$(cd "$(dirname "$0")" && pwd)"
-PUSH=0
+MODE=dry    # dry | push | pull
 EXCLUDED="dotfolders/.ssh"
 COMMIT_MSG="chore: sync dotfiles from home"
 
 # usage prints how to call this script.
 usage() {
-    echo "usage: $0 [--push]"
+    echo "usage: $0 [--push | --pull]"
 }
 
 # home_dir_for prints the $HOME directory a submodule mirrors:
@@ -46,10 +47,35 @@ push_submodule() {
     echo "   pushed ${sub} -> ${branch}"
 }
 
+# update_submodule moves one submodule to its gist's latest commit. Refuses when the
+# submodule has uncommitted edits, so changes not yet pushed are never thrown away.
+update_submodule() {
+    local sub="$1" dirty
+    dirty="$(git -C "${sub}" status --porcelain)" || { echo "<< status failed: ${sub}" >&2; exit 1; }
+    if [ -n "${dirty}" ]; then
+        echo "<< ${sub}: has uncommitted changes; push or discard them first" >&2
+        exit 1
+    fi
+    git submodule update --quiet --remote -- "${sub}" \
+        || { echo "<< update failed: ${sub}" >&2; exit 1; }
+}
+
+# pull_file copies one file from a submodule ($1) to $HOME ($2), creating parent
+# directories and saving an existing home copy as <file>.bak first.
+pull_file() {
+    local src="$1" dest="$2"
+    mkdir -p "$(dirname "${dest}")" || return 1
+    if [ -f "${dest}" ]; then
+        cp -p "${dest}" "${dest}.bak" || return 1
+        echo "   backup: ${dest}.bak"
+    fi
+    cp "${src}" "${dest}"
+}
+
 # sync_submodule compares each tracked file of one submodule with its copy in $HOME,
-# prints the ones that differ and, when PUSH=1, copies them in and pushes.
+# prints the ones that differ and, in push or pull mode, copies them over.
 sync_submodule() {
-    local sub="$1" home_dir file changed=0
+    local sub="$1" home_dir file changed=0 arrow="<-"
     if [ "${sub}" = "${EXCLUDED}" ]; then
         echo "-- ${sub}: skipped (may contain private keys)"
         return 0
@@ -59,27 +85,37 @@ sync_submodule() {
         echo "-- ${sub}: skipped (not initialized; run git submodule update --init)"
         return 0
     fi
-    echo "-- ${sub} <- ${home_dir}"
+    if [ "${MODE}" = pull ]; then
+        update_submodule "${sub}"
+        arrow="->"
+    fi
+    echo "-- ${sub} ${arrow} ${home_dir}"
     while IFS= read -r file; do
         if [ ! -f "${home_dir}/${file}" ]; then
             echo "   not in home: ${file}"
+            [ "${MODE}" = pull ] || continue
+        elif cmp -s "${home_dir}/${file}" "${sub}/${file}"; then
             continue
+        else
+            echo "   changed: ${file}"
+            changed=1
         fi
-        cmp -s "${home_dir}/${file}" "${sub}/${file}" && continue
-        echo "   changed: ${file}"
-        changed=1
-        if [ "${PUSH}" -eq 1 ]; then
-            cp "${home_dir}/${file}" "${sub}/${file}" || { echo "<< copy failed: ${file}" >&2; exit 1; }
-        fi
+        case "${MODE}" in
+            push) cp "${home_dir}/${file}" "${sub}/${file}" \
+                      || { echo "<< copy failed: ${file}" >&2; exit 1; } ;;
+            pull) pull_file "${sub}/${file}" "${home_dir}/${file}" \
+                      || { echo "<< copy failed: ${file}" >&2; exit 1; } ;;
+        esac
     done < <(git -C "${sub}" ls-files)
-    if [ "${PUSH}" -eq 1 ] && [ "${changed}" -eq 1 ]; then
+    if [ "${MODE}" = push ] && [ "${changed}" -eq 1 ]; then
         push_submodule "${sub}"
     fi
 }
 
 case "${1:-}" in
     "")        ;;
-    --push)    PUSH=1 ;;
+    --push)    MODE=push ;;
+    --pull)    MODE=pull ;;
     -h|--help) usage; exit 0 ;;
     *)         usage >&2; exit 1 ;;
 esac
@@ -89,8 +125,7 @@ while IFS= read -r sub; do
     sync_submodule "${sub}"
 done < <(git config -f .gitmodules --get-regexp '\.path$' | awk '{print $2}' | sort -u)
 
-if [ "${PUSH}" -eq 1 ]; then
-    echo "<< done. Record the new gist versions here with: git add dotfiles dotfolders && git commit"
-else
-    echo "<< dry run: nothing changed. Re-run with --push to copy, commit and push."
-fi
+case "${MODE}" in
+    push|pull) echo "<< done. Record the new gist versions here with: git add dotfiles dotfolders && git commit" ;;
+    dry)       echo "<< dry run: nothing changed. Re-run with --push (home -> gist) or --pull (gist -> home)." ;;
+esac
