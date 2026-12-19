@@ -40,6 +40,11 @@ brew "readline"
 brew "libxslt"
 brew "icu4c"
 
+# ai coding tools (both OSes; claude-code is a cask with linux builds)
+brew "opencode"
+brew "ollama"
+cask "claude-code"
+
 if OS.mac?
   tap "d12frosted/emacs-plus"
   cask "emacs-plus-app"
