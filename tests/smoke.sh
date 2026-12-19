@@ -210,5 +210,22 @@ check "gist ahead: refuses to push" [ $? -ne 0 ]
 check "gist ahead: explains why" grep -q "gist has newer commits" <<< "${out}"
 check "gist ahead: gist unchanged" [ "$(commits "${G}/dotfiles.git")" -eq 3 ]
 
+# the refused push above left home's .tmux.conf copied into the submodule, uncommitted
+out="$(HOME="${H}" bash "${S}/sync-gists.sh" --pull 2>&1)"
+check "pull with uncommitted gist edits: refuses" [ $? -ne 0 ]
+check "pull with uncommitted gist edits: explains why" grep -q "uncommitted changes" <<< "${out}"
+check "pull with uncommitted gist edits: home unchanged" [ "$(cat "${H}/.tmux.conf")" = "edited tmux again" ]
+
+git -C "${S}/dotfiles" checkout --quiet -- .
+rm "${H}/.zshrc"
+out="$(HOME="${H}" bash "${S}/sync-gists.sh" --pull 2>&1)"
+check "pull: exits 0" [ $? -eq 0 ]
+check "pull: restores missing file from the gist's latest commit" [ "$(cat "${H}/.zshrc" 2>/dev/null)" = "edited elsewhere" ]
+check "pull: overwrites changed home file" [ "$(cat "${H}/.tmux.conf")" = "edited tmux" ]
+check "pull: backs up the overwritten home file" [ "$(cat "${H}/.tmux.conf.bak" 2>/dev/null)" = "edited tmux again" ]
+check "pull: keeps home files the gist doesn't track" [ -f "${H}/.newfile" ]
+check "pull: never touches .ssh" [ "$(cat "${H}/.ssh/id_rsa")" = "PRIVATE KEY" ]
+check "pull: pushes nothing" [ "$(commits "${G}/dotfiles.git")" -eq 3 ]
+
 echo "# ${PASSES} passed, ${FAILS} failed"
 [ "${FAILS}" -eq 0 ]
