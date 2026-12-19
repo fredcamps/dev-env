@@ -7,7 +7,7 @@ USER_NAME="$(whoami)"
 DIR="$(pwd)"
 OS="$(uname -s)"
 # language runtimes installed with asdf; see latest_version for how each is picked
-ASDF_TOOLS="python golang nodejs ruby rust java terraform"
+ASDF_TOOLS="python golang nodejs ruby rust java terraform kubectl"
 
 # install_apt_linux installs apt-only packages: homebrew prerequisites, kernel and
 # desktop bits, and the build deps asdf needs to compile language runtimes.
